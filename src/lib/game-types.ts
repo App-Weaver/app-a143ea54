@@ -2,6 +2,8 @@ import type { AvatarId } from "./hallmark-data";
 
 export type GamePhase = "lobby" | "writing" | "voting" | "reveal" | "results";
 
+export type GameEndReason = "completed" | "ended_by_host" | "no_human_titles";
+
 export type TitleOption = {
   id: string;
   title: string;
@@ -70,6 +72,7 @@ export type FinalAward = {
 export type RoomStateView = {
   code: string;
   phase: GamePhase;
+  endReason: GameEndReason | null;
   matchNumber: number;
   serverTime: number;
   phaseEndsAt: number | null;

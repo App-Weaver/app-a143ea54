@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   addBotToRoom,
   advanceFromReveal,
+  endGame,
   getRoomState,
   removeBotFromRoom,
   startGame,
@@ -18,6 +19,7 @@ type ActionPayload =
   | { type: "submit_title"; playerId: string; title: string }
   | { type: "vote"; playerId: string; optionId: string; doubleDown?: boolean }
   | { type: "advance"; playerId: string }
+  | { type: "end_game"; playerId: string }
   | { type: "play_again"; playerId: string };
 
 export async function POST(
@@ -61,6 +63,9 @@ export async function POST(
         break;
       case "advance":
         await advanceFromReveal(code);
+        break;
+      case "end_game":
+        await endGame(code, body.playerId);
         break;
       default:
         return NextResponse.json({ error: "Unknown action." }, { status: 400 });

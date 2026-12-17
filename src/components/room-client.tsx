@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Award,
   Bot,
   Check,
@@ -11,6 +12,7 @@ import {
   Crown,
   Dices,
   Flame,
+  OctagonX,
   Play,
   Plus,
   RotateCcw,
@@ -25,7 +27,13 @@ import { AvatarBadge } from "@/components/avatar-badge";
 import { HollyAccent } from "@/components/christmas-decor";
 import { ConfettiBurst } from "@/components/confetti-burst";
 import type { RoomStateView } from "@/lib/game-types";
-import { AVATAR_IDS, TROPE_PROMPTS, getRankProgress, type AvatarId } from "@/lib/hallmark-data";
+import {
+  AVATAR_IDS,
+  TROPE_PROMPTS,
+  findMatchingRealTitle,
+  getRankProgress,
+  type AvatarId,
+} from "@/lib/hallmark-data";
 import { sound } from "@/lib/sound";
 
 const LOCAL_META_KEY = "hallmark_hoax_meta";
@@ -104,8 +112,9 @@ export function RoomClient({
     discoveredCount: number;
   } | null>(null);
 
-  // Copy feedback
+  // Copy feedback & end game confirmation
   const [copiedType, setCopiedType] = useState<"code" | "link" | "results" | null>(null);
+  const [confirmEndGame, setConfirmEndGame] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -312,6 +321,19 @@ export function RoomClient({
     talliedMatchRef.current = currentMatchNumber;
 
     const myScore = latest.me?.score ?? 0;
+    const topScore = latest.results.rankings[0]?.score ?? 0;
+    const endedWithoutScores = latest.endReason === "no_human_titles" || topScore === 0;
+
+    if (endedWithoutScores) {
+      const doneTimer = window.setTimeout(() => {
+        setTallyProgress(1);
+        setConfirmEndGame(false);
+      }, 0);
+      return () => {
+        window.clearTimeout(doneTimer);
+      };
+    }
+
     const updatedMeta = updateLocalMeta(myScore, latest.discoveredMovies);
 
     const initTimer = window.setTimeout(() => {
@@ -320,6 +342,7 @@ export function RoomClient({
         discoveredCount: updatedMeta.discoveredCount,
       });
       setTallyProgress(0);
+      setConfirmEndGame(false);
     }, 0);
 
     const duration = 1200;
@@ -562,6 +585,9 @@ export function RoomClient({
   }
 
   const isHost = state.me.isHost;
+  const canEndGame =
+    isHost && (state.phase === "writing" || state.phase === "voting" || state.phase === "reveal");
+  const matchedRealTitle = findMatchingRealTitle(draftTitle);
 
   // ---------- Phase Views ----------
 
@@ -598,8 +624,53 @@ export function RoomClient({
           <span className="font-mono text-xs font-bold text-[#E6B85C]">
             {state.me.score} pts
           </span>
+          {canEndGame && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                setConfirmEndGame((prev) => !prev);
+              }}
+              className="btn-tactile ml-1 inline-flex h-8 items-center gap-1 rounded-xl border border-rose-400/35 bg-rose-950/60 px-2.5 text-[11px] font-bold text-rose-200 hover:bg-rose-900/70"
+            >
+              <OctagonX className="h-3.5 w-3.5" />
+              End
+            </button>
+          )}
         </div>
       </div>
+
+      {canEndGame && confirmEndGame && (
+        <div className="animate-spring-pop mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-400/45 bg-rose-950/85 px-3.5 py-2.5 shadow-lg">
+          <span className="text-xs font-semibold text-rose-100">
+            End this game early and show final standings?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                setConfirmEndGame(false);
+              }}
+              className="btn-tactile h-9 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-semibold text-[#FDF8F0] hover:bg-white/15"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => {
+                sound.tap();
+                setConfirmEndGame(false);
+                void sendAction({ type: "end_game" });
+              }}
+              className="btn-tactile h-9 rounded-xl bg-rose-600 px-3 text-xs font-bold text-white shadow hover:bg-rose-500 disabled:opacity-50"
+            >
+              {actionBusy ? "Ending…" : "End Game"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {actionError && (
         <div
@@ -929,7 +1000,7 @@ export function RoomClient({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (draftTitle.trim().length < 3) return;
+                  if (draftTitle.trim().length < 3 || matchedRealTitle) return;
                   sound.lockIn();
                   void sendAction({ type: "submit_title", title: draftTitle.trim() });
                 }}
@@ -951,11 +1022,26 @@ export function RoomClient({
                   placeholder="e.g. A Maple Syrup Prince for Christmas"
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  className="h-13 w-full rounded-2xl border border-white/20 bg-[#0A1E15] px-4 text-base font-semibold text-[#FDF8F0] placeholder:text-white/30 focus:border-[#E6B85C] focus:ring-2 focus:ring-[#E6B85C]/30 focus:outline-none"
+                  className={`h-13 w-full rounded-2xl border bg-[#0A1E15] px-4 text-base font-semibold text-[#FDF8F0] placeholder:text-white/30 focus:ring-2 focus:outline-none ${
+                    matchedRealTitle
+                      ? "border-rose-400/75 focus:border-rose-400 focus:ring-rose-400/30"
+                      : "border-white/20 focus:border-[#E6B85C] focus:ring-[#E6B85C]/30"
+                  }`}
                 />
+                {matchedRealTitle && (
+                  <p
+                    role="alert"
+                    className="mt-2 flex items-start gap-2 rounded-xl border border-rose-400/40 bg-rose-950/70 px-3 py-2 text-xs font-medium text-rose-100"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+                    <span>
+                      That&apos;s a real Hallmark movie (&ldquo;{matchedRealTitle.title}&rdquo;)! Make up a fake one instead.
+                    </span>
+                  </p>
+                )}
                 <button
                   type="submit"
-                  disabled={actionBusy || draftTitle.trim().length < 3}
+                  disabled={actionBusy || draftTitle.trim().length < 3 || Boolean(matchedRealTitle)}
                   className="btn-tactile mt-3 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#9E1B32] via-[#B8223C] to-[#9E1B32] text-base font-bold text-[#FDF8F0] shadow-lg ring-1 ring-[#E6B85C]/45 disabled:opacity-45"
                 >
                   <Sparkles className="h-5 w-5 text-[#E6B85C]" />
@@ -1337,20 +1423,53 @@ export function RoomClient({
             <div className="snowcap-card overflow-hidden rounded-3xl border border-[#E6B85C]/60 bg-gradient-to-b from-[#9E1B32]/90 via-[#5E1422]/90 to-[#133022] text-center shadow-2xl">
               <div className="candy-cane-trim h-2 w-full" aria-hidden="true" />
               <div className="p-5">
-              <div className="mx-auto mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#FFD166] text-[#0D2218] shadow-lg ring-2 ring-[#FDF8F0]/60">
-                <Trophy className="h-6 w-6" />
-              </div>
-              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold tracking-widest text-[#FFD166] uppercase">
-                <HollyAccent className="h-4 w-7" />
-                North Pole Champion
-                <HollyAccent className="h-4 w-7" />
-              </p>
-              <h1 className="font-display mt-1 text-3xl font-extrabold text-[#FDF8F0]">
-                {state.results.rankings[0]?.name}
-              </h1>
-              <p className="mt-1 font-mono text-lg font-extrabold text-[#FFD166]">
-                {Math.round((state.results.rankings[0]?.score ?? 0) * tallyProgress)} pts
-              </p>
+              {state.endReason === "no_human_titles" ? (
+                <>
+                  <div className="mx-auto mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-300/20 text-[#FFD166] ring-2 ring-[#FFD166]/45">
+                    <Clock className="h-6 w-6" />
+                  </div>
+                  <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold tracking-widest text-[#FFD166] uppercase">
+                    <HollyAccent className="h-4 w-7" />
+                    Game Ended Automatically
+                    <HollyAccent className="h-4 w-7" />
+                  </p>
+                  <h1 className="font-display mt-1 text-2xl font-extrabold text-[#FDF8F0]">
+                    No Titles Submitted
+                  </h1>
+                  <p className="mx-auto mt-1.5 max-w-sm text-xs text-[#FDF8F0]/80">
+                    No human players entered a fake movie title before the timer ran out. Tap Play Again whenever everyone is ready!
+                  </p>
+                </>
+              ) : (
+                <>
+                  {state.endReason === "ended_by_host" && (
+                    <span className="mb-2 inline-flex items-center gap-1 rounded-full border border-[#FFD166]/45 bg-[#0A1E15]/60 px-3 py-0.5 text-[11px] font-bold text-[#FFD166]">
+                      <OctagonX className="h-3 w-3" />
+                      Ended Early by Host
+                    </span>
+                  )}
+                  <div className="mx-auto mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#FFD166] text-[#0D2218] shadow-lg ring-2 ring-[#FDF8F0]/60">
+                    <Trophy className="h-6 w-6" />
+                  </div>
+                  <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold tracking-widest text-[#FFD166] uppercase">
+                    <HollyAccent className="h-4 w-7" />
+                    {(state.results.rankings[0]?.score ?? 0) > 0
+                      ? "North Pole Champion"
+                      : "Final Standings"}
+                    <HollyAccent className="h-4 w-7" />
+                  </p>
+                  <h1 className="font-display mt-1 text-3xl font-extrabold text-[#FDF8F0]">
+                    {(state.results.rankings[0]?.score ?? 0) > 0
+                      ? state.results.rankings[0]?.name
+                      : "Game Over"}
+                  </h1>
+                  {(state.results.rankings[0]?.score ?? 0) > 0 && (
+                    <p className="mt-1 font-mono text-lg font-extrabold text-[#FFD166]">
+                      {Math.round((state.results.rankings[0]?.score ?? 0) * tallyProgress)} pts
+                    </p>
+                  )}
+                </>
+              )}
               </div>
             </div>
 

@@ -5,11 +5,13 @@ import {
   BOT_FAKE_TITLES,
   BOT_PERSONAS,
   REAL_HALLMARK_MOVIES,
+  findMatchingRealTitle,
   type AvatarId,
 } from "./hallmark-data";
 import type {
   CurrentRoundView,
   FinalAward,
+  GameEndReason,
   GamePhase,
   OptionVoteBreakdown,
   PlayerProfileStats,
@@ -31,6 +33,7 @@ type RoomRow = {
   code: string;
   host_player_id: string;
   phase: GamePhase;
+  end_reason: GameEndReason | null;
   match_number: number;
   current_turn_index: number;
   phase_ends_at: string | Date | null;
@@ -113,9 +116,15 @@ async function ensureSchema() {
       write_seconds INTEGER NOT NULL DEFAULT 60,
       vote_seconds INTEGER NOT NULL DEFAULT 30,
       results_recorded_match INTEGER NOT NULL DEFAULT 0,
+      end_reason TEXT,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE game_rooms
+    ADD COLUMN IF NOT EXISTS end_reason TEXT
   `;
 
   await sql`
@@ -276,7 +285,7 @@ async function dbGetRoom(code: string): Promise<RoomRow | null> {
   }
   await ensureSchema();
   const rows = (await sql`
-    SELECT code, host_player_id, phase, match_number, current_turn_index,
+    SELECT code, host_player_id, phase, end_reason, match_number, current_turn_index,
            phase_ends_at, write_seconds, vote_seconds, results_recorded_match
     FROM game_rooms
     WHERE code = ${normalized}
@@ -378,6 +387,7 @@ export async function createRoom(params: {
       code,
       host_player_id: hostPlayerId,
       phase: "lobby",
+      end_reason: null,
       match_number: 1,
       current_turn_index: 0,
       phase_ends_at: null,
@@ -674,6 +684,7 @@ export async function startGame(code: string, requesterId: string): Promise<void
 
   if (!sql) {
     room.phase = "writing";
+    room.end_reason = null;
     room.match_number = nextMatch;
     room.current_turn_index = 0;
     room.phase_ends_at = endsAt;
@@ -692,6 +703,7 @@ export async function startGame(code: string, requesterId: string): Promise<void
     await sql`
       UPDATE game_rooms
       SET phase = 'writing',
+          end_reason = NULL,
           match_number = ${nextMatch},
           current_turn_index = 0,
           phase_ends_at = ${endsAt.toISOString()},
@@ -705,38 +717,49 @@ export async function startGame(code: string, requesterId: string): Promise<void
 
 async function finalizeWritingPhase(room: RoomRow): Promise<void> {
   const players = await dbGetPlayers(room.code);
-  let rounds = await dbGetRounds(room.code, room.match_number);
+  const rounds = await dbGetRounds(room.code, room.match_number);
   const sql = getSql();
 
-  // Ensure at least 1 submission exists (fallback if timer ran out with zero submissions)
-  if (rounds.length === 0) {
-    const usedTitles = new Set<string>();
-    for (const p of players) {
-      const title = pickBotTitle(usedTitles);
-      const roundId = randomUUID();
-      if (!sql) {
-        const store = getMemoryStore();
-        const list = store.rounds.get(room.code) ?? [];
-        list.push({
-          id: roundId,
-          room_code: room.code,
-          match_number: room.match_number,
-          author_player_id: p.id,
-          fake_title: title,
-          options: [],
-          turn_order: 0,
-          scored: false,
-        });
-        store.rounds.set(room.code, list);
-      } else {
-        await sql`
-          INSERT INTO game_rounds (id, room_code, match_number, author_player_id, fake_title, options, turn_order)
-          VALUES (${roundId}, ${room.code}, ${room.match_number}, ${p.id}, ${title}, '[]'::jsonb, 0)
-          ON CONFLICT (room_code, match_number, author_player_id) DO NOTHING
-        `;
-      }
+  const humanPlayerIds = new Set(players.filter((p) => !p.is_bot).map((p) => p.id));
+  const humanSubmissions = rounds.filter((r) => humanPlayerIds.has(r.author_player_id));
+
+  // Automatically end the game if no human players submitted a title
+  if (humanPlayerIds.size > 0 && humanSubmissions.length === 0) {
+    if (!sql) {
+      if (room.phase !== "writing") return;
+      room.phase = "results";
+      room.end_reason = "no_human_titles";
+      room.phase_ends_at = null;
+    } else {
+      await sql`
+        UPDATE game_rooms
+        SET phase = 'results',
+            end_reason = 'no_human_titles',
+            phase_ends_at = NULL,
+            updated_at = NOW()
+        WHERE code = ${room.code} AND phase = 'writing' AND match_number = ${room.match_number}
+      `;
     }
-    rounds = await dbGetRounds(room.code, room.match_number);
+    return;
+  }
+
+  if (rounds.length === 0) {
+    if (!sql) {
+      if (room.phase !== "writing") return;
+      room.phase = "results";
+      room.end_reason = "no_human_titles";
+      room.phase_ends_at = null;
+    } else {
+      await sql`
+        UPDATE game_rooms
+        SET phase = 'results',
+            end_reason = 'no_human_titles',
+            phase_ends_at = NULL,
+            updated_at = NOW()
+        WHERE code = ${room.code} AND phase = 'writing' AND match_number = ${room.match_number}
+      `;
+    }
+    return;
   }
 
   const ordered = shuffle(rounds);
@@ -808,6 +831,13 @@ export async function submitFakeTitle(code: string, playerId: string, rawTitle: 
   const title = sanitizeTitle(rawTitle);
   if (title.length < 3) {
     throw new Error("Give your movie a title of at least 3 characters.");
+  }
+
+  const realMatch = findMatchingRealTitle(title);
+  if (realMatch) {
+    throw new Error(
+      `That's a real Hallmark movie ("${realMatch.title}")! Make up a fake one instead.`,
+    );
   }
 
   const players = await dbGetPlayers(normalized);
@@ -1165,11 +1195,12 @@ export async function advanceFromReveal(code: string): Promise<void> {
   if (nextTurn >= rounds.length) {
     if (!sql) {
       room.phase = "results";
+      room.end_reason = "completed";
       room.phase_ends_at = null;
     } else {
       await sql`
         UPDATE game_rooms
-        SET phase = 'results', phase_ends_at = NULL, updated_at = NOW()
+        SET phase = 'results', end_reason = 'completed', phase_ends_at = NULL, updated_at = NOW()
         WHERE code = ${normalized} AND phase = 'reveal' AND current_turn_index = ${room.current_turn_index}
       `;
     }
@@ -1200,6 +1231,43 @@ export async function advanceFromReveal(code: string): Promise<void> {
     await castBotVotesForRound(normalized, nextRound, players);
     const updatedRoom = (await dbGetRoom(normalized)) ?? room;
     await maybeRevealIfAllVoted(updatedRoom, nextRound, players);
+  }
+}
+
+export async function endGame(code: string, requesterId: string): Promise<void> {
+  const normalized = code.trim().toUpperCase();
+  const room = await dbGetRoom(normalized);
+  if (!room) throw new Error("Room not found.");
+  if (room.host_player_id !== requesterId) {
+    throw new Error("Only the host can end the game.");
+  }
+  if (room.phase === "lobby") {
+    throw new Error("The game hasn't started yet.");
+  }
+  if (room.phase === "results") return;
+
+  const rounds = await dbGetRounds(normalized, room.match_number);
+  const anyRoundScored = rounds.some((r) => r.scored);
+  const sql = getSql();
+
+  if (!sql) {
+    room.phase = "results";
+    room.end_reason = "ended_by_host";
+    room.phase_ends_at = null;
+  } else {
+    await ensureSchema();
+    await sql`
+      UPDATE game_rooms
+      SET phase = 'results',
+          end_reason = 'ended_by_host',
+          phase_ends_at = NULL,
+          updated_at = NOW()
+      WHERE code = ${normalized} AND phase IN ('writing', 'voting', 'reveal')
+    `;
+  }
+
+  if (anyRoundScored) {
+    await recordMatchProfiles(room);
   }
 }
 
@@ -1451,6 +1519,7 @@ export async function getRoomState(code: string, playerId?: string | null): Prom
   return {
     code: room.code,
     phase: room.phase,
+    endReason: room.phase === "results" ? (room.end_reason ?? "completed") : null,
     matchNumber: room.match_number,
     serverTime: Date.now(),
     phaseEndsAt: toTimestamp(room.phase_ends_at),
