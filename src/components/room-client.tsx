@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AvatarBadge } from "@/components/avatar-badge";
+import { HollyAccent } from "@/components/christmas-decor";
 import { ConfettiBurst } from "@/components/confetti-burst";
 import type { RoomStateView } from "@/lib/game-types";
 import { AVATAR_IDS, TROPE_PROMPTS, getRankProgress, type AvatarId } from "@/lib/hallmark-data";
@@ -614,15 +615,19 @@ export function RoomClient({
         <>
           <div className="animate-spring-pop space-y-3.5">
             {/* Room Code Share Card */}
-            <div className="rounded-3xl border border-[#E6B85C]/35 bg-gradient-to-b from-[#173A29] to-[#112A1E] p-5 text-center shadow-xl">
-              <p className="text-xs font-semibold tracking-widest text-[#E6B85C] uppercase">
+            <div className="snowcap-card overflow-hidden rounded-3xl border border-[#E6B85C]/45 bg-gradient-to-b from-[#173A29] to-[#112A1E] text-center shadow-xl">
+              <div className="candy-cane-trim h-2 w-full" aria-hidden="true" />
+              <div className="p-5">
+              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold tracking-widest text-[#FFD166] uppercase">
+                <HollyAccent className="h-4 w-7" />
                 Join on any phone with code
+                <HollyAccent className="h-4 w-7" />
               </p>
-              <div className="mt-2 flex items-center justify-center gap-2">
+              <div className="mt-2.5 flex items-center justify-center gap-2">
                 {state.code.split("").map((ch, i) => (
                   <span
                     key={i}
-                    className="inline-flex h-14 w-12 items-center justify-center rounded-2xl border border-[#E6B85C]/40 bg-[#0A1E15] font-mono text-3xl font-extrabold text-[#FDF8F0] shadow-inner"
+                    className="inline-flex h-14 w-12 items-center justify-center rounded-2xl border-2 border-[#E6B85C]/60 bg-gradient-to-b from-[#9E1B32]/85 to-[#6E1122] font-mono text-3xl font-extrabold text-[#FDF8F0] shadow-md"
                   >
                     {ch}
                   </span>
@@ -646,6 +651,7 @@ export function RoomClient({
                   {copiedType === "link" ? <Check className="h-4 w-4 text-emerald-300" /> : <Share2 className="h-4 w-4" />}
                   {copiedType === "link" ? "Link Copied!" : "Copy Invite Link"}
                 </button>
+              </div>
               </div>
             </div>
 
@@ -813,12 +819,12 @@ export function RoomClient({
                   {remainingSec}s
                 </span>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-[#0A1E15]">
+              <div className="h-3 overflow-hidden rounded-full border border-white/10 bg-[#0A1E15]">
                 <div
                   className={`h-full rounded-full transition-all duration-150 ${
                     remainingSec <= 10
-                      ? "bg-gradient-to-r from-rose-500 to-amber-400"
-                      : "bg-gradient-to-r from-[#E6B85C] to-[#F6D365]"
+                      ? "candy-cane-bar shadow-[0_0_12px_rgba(239,68,68,0.65)]"
+                      : "candy-cane-bar"
                   }`}
                   style={{
                     width: `${Math.min(100, (remainingMs / (state.writeSeconds * 1000)) * 100)}%`,
@@ -980,12 +986,12 @@ export function RoomClient({
                   {remainingSec}s
                 </span>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-[#0A1E15]">
+              <div className="h-3 overflow-hidden rounded-full border border-white/10 bg-[#0A1E15]">
                 <div
                   className={`h-full rounded-full transition-all duration-150 ${
                     remainingSec <= 8
-                      ? "bg-gradient-to-r from-rose-500 to-amber-400"
-                      : "bg-gradient-to-r from-[#E6B85C] to-[#F6D365]"
+                      ? "candy-cane-bar shadow-[0_0_12px_rgba(239,68,68,0.65)]"
+                      : "candy-cane-bar"
                   }`}
                   style={{
                     width: `${Math.min(100, (remainingMs / (state.voteSeconds * 1000)) * 100)}%`,
@@ -1328,19 +1334,24 @@ export function RoomClient({
             className="animate-spring-pop space-y-3.5"
           >
             {/* Winner Marquee */}
-            <div className="rounded-3xl border border-[#E6B85C]/50 bg-gradient-to-b from-[#9E1B32]/85 via-[#5E1422]/90 to-[#133022] p-5 text-center shadow-2xl">
-              <div className="mx-auto mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#E6B85C] text-[#0D2218] shadow-lg">
+            <div className="snowcap-card overflow-hidden rounded-3xl border border-[#E6B85C]/60 bg-gradient-to-b from-[#9E1B32]/90 via-[#5E1422]/90 to-[#133022] text-center shadow-2xl">
+              <div className="candy-cane-trim h-2 w-full" aria-hidden="true" />
+              <div className="p-5">
+              <div className="mx-auto mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#FFD166] text-[#0D2218] shadow-lg ring-2 ring-[#FDF8F0]/60">
                 <Trophy className="h-6 w-6" />
               </div>
-              <p className="text-xs font-bold tracking-widest text-[#E6B85C] uppercase">
-                Holiday Champion
+              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold tracking-widest text-[#FFD166] uppercase">
+                <HollyAccent className="h-4 w-7" />
+                North Pole Champion
+                <HollyAccent className="h-4 w-7" />
               </p>
               <h1 className="font-display mt-1 text-3xl font-extrabold text-[#FDF8F0]">
                 {state.results.rankings[0]?.name}
               </h1>
-              <p className="mt-1 font-mono text-lg font-extrabold text-[#E6B85C]">
+              <p className="mt-1 font-mono text-lg font-extrabold text-[#FFD166]">
                 {Math.round((state.results.rankings[0]?.score ?? 0) * tallyProgress)} pts
               </p>
+              </div>
             </div>
 
             {/* Animated Leaderboard */}

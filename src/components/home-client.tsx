@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Film, Play, Sparkles, Trophy, Users } from "lucide-react";
 import { AvatarBadge } from "@/components/avatar-badge";
+import { HollyAccent } from "@/components/christmas-decor";
 import { AVATAR_IDS, getRankProgress, type AvatarId } from "@/lib/hallmark-data";
 import { sound } from "@/lib/sound";
 
@@ -151,41 +152,60 @@ export function HomeClient({
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-between px-4 pt-5 pb-6 sm:pt-8">
-      {/* Upper Showcase / Marquee */}
+      {/* Upper Showcase / North Pole Marquee */}
       <section className="animate-spring-pop flex flex-col items-center text-center">
-        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#E6B85C]/40 bg-[#9E1B32]/30 px-3 py-1 text-xs font-semibold tracking-wide text-[#E6B85C] uppercase">
-          <Film className="h-3.5 w-3.5" />
-          Holiday Bluffing Party Game
+        {/* Swaying Christmas Ornaments */}
+        <div aria-hidden="true" className="mb-1 flex items-start justify-center gap-5">
+          <div className="animate-ornament-sway flex flex-col items-center">
+            <span className="h-3 w-0.5 bg-[#E6B85C]/70" />
+            <span className="h-5 w-5 rounded-full border border-[#FFD166]/80 bg-gradient-to-br from-[#EF4444] to-[#991B1B] shadow-md shadow-red-900/50" />
+          </div>
+          <div className="animate-ornament-sway flex flex-col items-center" style={{ animationDelay: "0.6s" }}>
+            <span className="h-4 w-0.5 bg-[#E6B85C]/80" />
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#FFF3C4] bg-gradient-to-br from-[#FDE047] to-[#CA8A04] text-[10px] font-black text-[#7C2D12] shadow-md shadow-amber-900/50">
+              ★
+            </span>
+          </div>
+          <div className="animate-ornament-sway flex flex-col items-center" style={{ animationDelay: "1.1s" }}>
+            <span className="h-3 w-0.5 bg-[#E6B85C]/70" />
+            <span className="h-5 w-5 rounded-full border border-[#86EFAC]/75 bg-gradient-to-br from-[#22C55E] to-[#14532D] shadow-md shadow-emerald-950/60" />
+          </div>
         </div>
 
-        <h1 className="font-display text-4xl leading-[1.06] font-extrabold tracking-tight text-[#FDF8F0] sm:text-5xl">
-          Hallmark <span className="text-[#E6B85C]">or</span> Hoax?
+        <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#E6B85C]/55 bg-gradient-to-r from-[#9E1B32]/55 via-[#B8223C]/45 to-[#9E1B32]/55 px-3.5 py-1 text-[11px] font-bold tracking-wider text-[#FFD166] uppercase shadow-sm">
+          <HollyAccent className="h-4 w-7" />
+          <Film className="h-3.5 w-3.5" />
+          Countdown to Christmas Party
+        </div>
+
+        <h1 className="font-display text-4xl leading-[1.05] font-extrabold tracking-tight text-[#FDF8F0] drop-shadow-[0_3px_12px_rgba(0,0,0,0.5)] sm:text-5xl">
+          Hallmark <span className="text-[#FFD166]">or</span> Hoax?
         </h1>
 
-        <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-[#FDF8F0]/75">
+        <p className="mt-2 max-w-sm text-sm leading-relaxed text-[#FDF8F0]/80">
           Write a fake Christmas movie title. Spot the phony among 3 real Hallmark classics.
         </p>
 
         {/* Visual 3-step loop chips */}
-        <div className="mt-4 grid w-full grid-cols-3 gap-2 text-left">
-          <div className="rounded-2xl border border-[#E6B85C]/20 bg-[#143627]/75 p-2.5">
-            <span className="font-mono text-[11px] font-bold text-[#E6B85C]">01 · WRITE</span>
+        <div className="mt-3.5 grid w-full grid-cols-3 gap-2 text-left">
+          <div className="snowcap-card rounded-2xl border border-[#E6B85C]/30 bg-[#143627]/85 p-2.5">
+            <span className="font-mono text-[11px] font-bold text-[#FFD166]">01 · WRITE</span>
             <p className="mt-0.5 text-xs font-semibold text-[#FDF8F0]">Fake a title</p>
           </div>
-          <div className="rounded-2xl border border-[#E6B85C]/20 bg-[#143627]/75 p-2.5">
-            <span className="font-mono text-[11px] font-bold text-[#E6B85C]">02 · VOTE</span>
+          <div className="snowcap-card rounded-2xl border border-[#E6B85C]/30 bg-[#143627]/85 p-2.5">
+            <span className="font-mono text-[11px] font-bold text-[#FFD166]">02 · VOTE</span>
             <p className="mt-0.5 text-xs font-semibold text-[#FDF8F0]">Spot the hoax</p>
           </div>
-          <div className="rounded-2xl border border-[#E6B85C]/20 bg-[#143627]/75 p-2.5">
-            <span className="font-mono text-[11px] font-bold text-[#E6B85C]">03 · SCORE</span>
+          <div className="snowcap-card rounded-2xl border border-[#E6B85C]/30 bg-[#143627]/85 p-2.5">
+            <span className="font-mono text-[11px] font-bold text-[#FFD166]">03 · SCORE</span>
             <p className="mt-0.5 text-xs font-semibold text-[#FDF8F0]">Fool friends</p>
           </div>
         </div>
 
         {/* Meta Loop Rank Banner */}
-        <div className="mt-3.5 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6B85C]/25 bg-[#0F2B1E]/90 px-3.5 py-2.5">
+        <div className="snowcap-card mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6B85C]/35 bg-[#0F2B1E]/90 px-3.5 py-2.5">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#E6B85C]/15 text-[#E6B85C]">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#9E1B32]/50 text-[#FFD166] ring-1 ring-[#E6B85C]/40">
               <Trophy className="h-4 w-4" />
             </span>
             <div className="text-left">
@@ -198,10 +218,10 @@ export function HomeClient({
             </div>
           </div>
           <div className="w-20">
-            <div className="h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#E6B85C] to-[#F6D365] transition-all duration-500"
-                style={{ width: `${Math.max(8, rank.pct)}%` }}
+                className="candy-cane-bar h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.max(12, rank.pct)}%` }}
               />
             </div>
           </div>
@@ -210,9 +230,11 @@ export function HomeClient({
 
       {/* Bottom Thumb Zone Controls */}
       <section
-        className="animate-spring-pop mt-5 rounded-3xl border border-[#E6B85C]/30 bg-[#133022]/95 p-4 shadow-2xl backdrop-blur-md"
+        className="animate-spring-pop snowcap-card mt-4 overflow-hidden rounded-3xl border border-[#E6B85C]/45 bg-[#133022]/95 shadow-2xl backdrop-blur-md"
         style={{ animationDelay: "70ms" }}
       >
+        <div className="candy-cane-trim h-2 w-full" aria-hidden="true" />
+        <div className="p-4">
         {/* Name + Avatar */}
         <div className="flex items-center gap-2.5">
           <AvatarBadge avatar={avatar} size="lg" />
@@ -311,6 +333,7 @@ export function HomeClient({
               {busy === "join" ? "…" : "Join"}
             </button>
           </form>
+        </div>
         </div>
       </section>
     </main>

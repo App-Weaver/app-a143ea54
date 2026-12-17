@@ -72,6 +72,9 @@ export const sound = {
   lockIn() {
     playTone(523.25, 90, "triangle", 0.08, 0);
     playTone(783.99, 140, "triangle", 0.09, 75);
+    // Subtle sleigh-bell sparkle shimmer
+    playTone(2349.32, 75, "sine", 0.025, 65);
+    playTone(3135.96, 90, "sine", 0.02, 95);
     triggerHaptic([15, 30, 20]);
   },
   tick(urgent = false) {
@@ -137,10 +140,23 @@ export const sound = {
     }
   },
   fanfare() {
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-    notes.forEach((n, idx) => {
-      playTone(n, idx === notes.length - 1 ? 420 : 140, "triangle", 0.095, idx * 85);
+    // Festive miniature "Jingle Bells" glockenspiel motif + sleigh bells!
+    const motif: [number, number, number][] = [
+      [659.25, 110, 0],
+      [659.25, 110, 125],
+      [659.25, 220, 250],
+      [659.25, 110, 480],
+      [783.99, 110, 600],
+      [523.25, 130, 720],
+      [587.33, 110, 855],
+      [659.25, 360, 975],
+    ];
+    motif.forEach(([freq, dur, delay]) => {
+      playTone(freq, dur, "triangle", 0.09, delay);
+      playTone(freq * 2, dur * 0.7, "sine", 0.03, delay + 10);
     });
+    playTone(2637.02, 120, "sine", 0.025, 980);
+    playTone(3135.96, 160, "sine", 0.022, 1040);
     triggerHaptic([25, 35, 25, 35, 50]);
   },
 };

@@ -26,11 +26,45 @@ body {
 }
 
 .festive-bg {
-  background-color: #0d2218;
+  background-color: #0b2016;
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(230, 184, 92, 0.16), transparent 36%),
-    radial-gradient(circle at 84% 16%, rgba(158, 27, 50, 0.24), transparent 38%),
-    radial-gradient(circle at 50% 95%, rgba(20, 54, 39, 0.85), transparent 55%);
+    radial-gradient(circle at 15% 10%, rgba(255, 209, 102, 0.22), transparent 38%),
+    radial-gradient(circle at 86% 14%, rgba(190, 24, 52, 0.34), transparent 42%),
+    radial-gradient(circle at 50% 52%, rgba(21, 66, 44, 0.55), transparent 60%),
+    radial-gradient(circle at 50% 98%, rgba(158, 27, 50, 0.26), transparent 48%);
+}
+
+.candy-cane-trim {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #b91c1c 0px,
+    #b91c1c 8px,
+    #fdf8f0 8px,
+    #fdf8f0 16px,
+    #15803d 16px,
+    #15803d 20px,
+    #fdf8f0 20px,
+    #fdf8f0 24px
+  );
+}
+
+.candy-cane-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #dc2626 0px,
+    #dc2626 9px,
+    #fef3c7 9px,
+    #fef3c7 18px
+  );
+  background-size: 26px 26px;
+  animation: candy-scroll 1.2s linear infinite;
+}
+
+.snowcap-card {
+  position: relative;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    0 18px 40px -12px rgba(0, 0, 0, 0.55);
 }
 
 .font-display {
@@ -139,6 +173,49 @@ body {
   }
 }
 
+@keyframes bulb-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translate3d(0, -5vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-12px, 105vh, 0) rotate(360deg);
+  }
+}
+
+@keyframes ornament-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes candy-scroll {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 26px 0;
+  }
+}
+
 .animate-notice-in {
   animation: notice-in 200ms ease-out;
 }
@@ -169,6 +246,23 @@ body {
 
 .animate-urgency {
   animation: urgency-pulse 700ms ease-in-out infinite;
+}
+
+.animate-bulb-twinkle {
+  animation: bulb-twinkle 2.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-snow-fall {
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.animate-ornament-sway {
+  animation: ornament-sway 3.2s ease-in-out infinite;
+  transform-origin: top center;
 }
 
 .btn-tactile {

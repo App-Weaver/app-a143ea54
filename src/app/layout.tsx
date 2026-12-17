@@ -1,6 +1,7 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { ChristmasDecor } from "@/components/christmas-decor";
 import { UpdateNotice } from "@/components/update-notice";
 import "./globals.css";
 
@@ -37,8 +38,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${displayFont.variable} ${sansFont.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="festive-bg flex min-h-full flex-col text-[#FDF8F0] selection:bg-[#E6B85C] selection:text-[#0D2218]">
-        {children}
+      <body className="festive-bg relative flex min-h-full flex-col text-[#FDF8F0] selection:bg-[#E6B85C] selection:text-[#0D2218]">
+        <ChristmasDecor />
+        <div className="relative z-10 flex min-h-full flex-1 flex-col">
+          {children}
+        </div>
         <UpdateNotice />
         <Analytics />
       </body>
