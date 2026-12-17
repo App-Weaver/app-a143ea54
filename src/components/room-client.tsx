@@ -212,20 +212,43 @@ export function RoomClient({
     return () => window.clearTimeout(timer);
   }, [state?.phase, state?.matchNumber, state?.currentRound?.roundId, state?.mySubmittedTitle]);
 
+  // Keep latest state in a ref so animation effects only depend on stable phase/round IDs
+  // and aren't cancelled by 1-second background polling.
+  const stateRef = useRef<RoomStateView | null>(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const currentPhase = state?.phase ?? null;
+  const currentRoundId = state?.currentRound?.roundId ?? null;
+  const currentMatchNumber = state?.matchNumber ?? 0;
+  const currentMeId = state?.me?.id ?? null;
+
   // Staged Reveal animation (bars grow -> dramatic HOAX stamp + shake + confetti)
   useEffect(() => {
-    if (state?.phase !== "reveal" || !state.currentRound?.reveal) {
+    if (currentPhase !== "reveal" || !currentRoundId) {
+      revealedRoundIdRef.current = null;
       return;
     }
-    const rid = state.currentRound.roundId;
-    if (revealedRoundIdRef.current === rid) return;
-    revealedRoundIdRef.current = rid;
+    if (revealedRoundIdRef.current === currentRoundId) return;
+    revealedRoundIdRef.current = currentRoundId;
 
-    setRevealStage(0);
-    setBarProgress(0);
-    setShakeActive(false);
+    const latest = stateRef.current;
+    const round = latest?.currentRound;
+    const revealData = round?.reveal;
+    if (!round || !revealData) return;
+
+    const myDelta = revealData.deltas.find((d) => d.playerId === currentMeId)?.delta ?? 0;
+    const goodOutcome = myDelta > 0 || (round.isCurrentUserAuthor && revealData.fooledCount > 0);
 
     const stepTimers: number[] = [];
+    stepTimers.push(
+      window.setTimeout(() => {
+        setRevealStage(0);
+        setBarProgress(0);
+        setShakeActive(false);
+      }, 0),
+    );
     // Smoothly ramp bar fill & ascending tally ticks
     stepTimers.push(
       window.setTimeout(() => {
@@ -236,16 +259,10 @@ export function RoomClient({
     stepTimers.push(window.setTimeout(() => sound.tallyStep(2), 450));
     stepTimers.push(window.setTimeout(() => sound.tallyStep(4), 780));
 
-    const round = state.currentRound;
-    const revealData = round.reveal;
-    if (!revealData) return;
-    const myDelta = revealData.deltas.find((d) => d.playerId === state.me?.id)?.delta ?? 0;
-
     stepTimers.push(
       window.setTimeout(() => {
         setRevealStage(1);
         setShakeActive(true);
-        const goodOutcome = myDelta > 0 || (round.isCurrentUserAuthor && revealData.fooledCount > 0);
         sound.revealImpact(goodOutcome);
         if (goodOutcome) {
           setConfettiTrigger((n) => n + 1);
@@ -257,22 +274,27 @@ export function RoomClient({
     return () => {
       stepTimers.forEach((t) => window.clearTimeout(t));
     };
-  }, [state?.phase, state?.currentRound, state?.me?.id]);
+  }, [currentPhase, currentRoundId, currentMeId]);
 
   // Staged Final Results count-up animation + Meta Loop update
   useEffect(() => {
-    if (state?.phase !== "results" || !state.results) return;
-    if (talliedMatchRef.current === state.matchNumber) return;
-    talliedMatchRef.current = state.matchNumber;
+    if (currentPhase !== "results" || !currentMatchNumber) return;
+    if (talliedMatchRef.current === currentMatchNumber) return;
+    const latest = stateRef.current;
+    if (!latest?.results) return;
+    talliedMatchRef.current = currentMatchNumber;
 
-    const myScore = state.me?.score ?? 0;
-    const updatedMeta = updateLocalMeta(myScore, state.discoveredMovies);
-    setMetaSnapshot({
-      totalPoints: updatedMeta.totalPoints,
-      discoveredCount: updatedMeta.discoveredCount,
-    });
+    const myScore = latest.me?.score ?? 0;
+    const updatedMeta = updateLocalMeta(myScore, latest.discoveredMovies);
 
-    setTallyProgress(0);
+    const initTimer = window.setTimeout(() => {
+      setMetaSnapshot({
+        totalPoints: updatedMeta.totalPoints,
+        discoveredCount: updatedMeta.discoveredCount,
+      });
+      setTallyProgress(0);
+    }, 0);
+
     const duration = 1200;
     const start = performance.now();
     let lastSoundStep = -1;
@@ -300,8 +322,11 @@ export function RoomClient({
     };
 
     rafId = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(rafId);
-  }, [state?.phase, state?.results, state?.matchNumber, state?.me?.score, state?.discoveredMovies]);
+    return () => {
+      window.clearTimeout(initTimer);
+      cancelAnimationFrame(rafId);
+    };
+  }, [currentPhase, currentMatchNumber]);
 
   async function sendAction(payload: Record<string, unknown>) {
     if (!playerId) return;

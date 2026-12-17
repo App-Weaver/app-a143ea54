@@ -780,7 +780,23 @@ async function finalizeWritingPhase(room: RoomRow): Promise<void> {
 
   if (ordered[0]) {
     await castBotVotesForRound(room.code, ordered[0], players);
+    await maybeRevealIfAllVoted(room, ordered[0], players);
   }
+}
+
+async function maybeRevealIfAllVoted(
+  room: RoomRow,
+  round: RoundRow,
+  players: PlayerRow[],
+): Promise<boolean> {
+  const votes = await dbGetVotesForRound(round.id);
+  const eligibleCount = players.filter((p) => p.id !== round.author_player_id).length;
+  const eligibleVotesCast = votes.filter((v) => v.voter_player_id !== round.author_player_id).length;
+  if (eligibleCount === 0 || eligibleVotesCast >= eligibleCount) {
+    await scoreAndRevealRound(room, round);
+    return true;
+  }
+  return false;
 }
 
 export async function submitFakeTitle(code: string, playerId: string, rawTitle: string): Promise<void> {
@@ -988,11 +1004,7 @@ export async function submitVote(params: {
     `;
   }
 
-  const votes = await dbGetVotesForRound(currentRound.id);
-  const eligibleCount = players.filter((p) => p.id !== currentRound.author_player_id).length;
-  if (votes.length >= eligibleCount) {
-    await scoreAndRevealRound(room, currentRound);
-  }
+  await maybeRevealIfAllVoted(room, currentRound, players);
 }
 
 async function recordMatchProfiles(room: RoomRow): Promise<void> {
@@ -1186,10 +1198,25 @@ export async function advanceFromReveal(code: string): Promise<void> {
   const nextRound = rounds[nextTurn];
   if (nextRound) {
     await castBotVotesForRound(normalized, nextRound, players);
+    const updatedRoom = (await dbGetRoom(normalized)) ?? room;
+    await maybeRevealIfAllVoted(updatedRoom, nextRound, players);
   }
 }
 
 async function checkTimersAndAutoAdvance(room: RoomRow): Promise<RoomRow> {
+  // If we're in voting and all eligible non-author players have already voted, reveal immediately.
+  if (room.phase === "voting") {
+    const rounds = await dbGetRounds(room.code, room.match_number);
+    const currentRound = rounds[room.current_turn_index];
+    if (currentRound) {
+      const players = await dbGetPlayers(room.code);
+      const advanced = await maybeRevealIfAllVoted(room, currentRound, players);
+      if (advanced) {
+        return (await dbGetRoom(room.code)) ?? room;
+      }
+    }
+  }
+
   const endsAt = toTimestamp(room.phase_ends_at);
   const now = Date.now();
   if (!endsAt || now < endsAt) return room;
