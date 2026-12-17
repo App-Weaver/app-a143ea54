@@ -78,6 +78,31 @@ body {
   }
 }
 
+@keyframes vote-stamp {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(1.9) rotate(-8deg);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(1px) scale(0.9) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(-1deg);
+  }
+}
+
+@keyframes card-thump {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.018);
+  }
+}
+
 @keyframes micro-shake {
   0%,
   100% {
@@ -124,6 +149,14 @@ body {
 
 .animate-stamp-slam {
   animation: stamp-slam 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-vote-stamp {
+  animation: vote-stamp 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-thump {
+  animation: card-thump 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-micro-shake {

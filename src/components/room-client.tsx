@@ -89,7 +89,8 @@ export function RoomClient({
 
   // Reveal animation state
   const [revealStage, setRevealStage] = useState<0 | 1>(0);
-  const [barProgress, setBarProgress] = useState(0);
+  const [stampedCount, setStampedCount] = useState(0);
+  const [thumpOptionId, setThumpOptionId] = useState<string | null>(null);
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const [shakeActive, setShakeActive] = useState(false);
   const revealedRoundIdRef = useRef<string | null>(null);
@@ -224,7 +225,7 @@ export function RoomClient({
   const currentMatchNumber = state?.matchNumber ?? 0;
   const currentMeId = state?.me?.id ?? null;
 
-  // Staged Reveal animation (bars grow -> dramatic HOAX stamp + shake + confetti)
+  // Staged Reveal animation (sequentially stamp each player's name onto their voted option -> dramatic HOAX stamp)
   useEffect(() => {
     if (currentPhase !== "reveal" || !currentRoundId) {
       revealedRoundIdRef.current = null;
@@ -241,34 +242,59 @@ export function RoomClient({
     const myDelta = revealData.deltas.find((d) => d.playerId === currentMeId)?.delta ?? 0;
     const goodOutcome = myDelta > 0 || (round.isCurrentUserAuthor && revealData.fooledCount > 0);
 
+    // Flatten votes grouped by option so votes on the same option stamp consecutively
+    // and escalate sound intensity as votes stack on that option.
+    const stampQueue: { optionId: string; optionVoteNumber: number }[] = [];
+    for (const opt of revealData.breakdown) {
+      opt.voters.forEach((_, idx) => {
+        stampQueue.push({ optionId: opt.optionId, optionVoteNumber: idx + 1 });
+      });
+    }
+
     const stepTimers: number[] = [];
     stepTimers.push(
       window.setTimeout(() => {
         setRevealStage(0);
-        setBarProgress(0);
+        setStampedCount(0);
+        setThumpOptionId(null);
         setShakeActive(false);
       }, 0),
     );
-    // Smoothly ramp bar fill & ascending tally ticks
-    stepTimers.push(
-      window.setTimeout(() => {
-        setBarProgress(1);
-        sound.tallyStep(0);
-      }, 150),
-    );
-    stepTimers.push(window.setTimeout(() => sound.tallyStep(2), 450));
-    stepTimers.push(window.setTimeout(() => sound.tallyStep(4), 780));
+
+    const startDelayMs = 260;
+    const stepIntervalMs = 340;
+    stampQueue.forEach((item, index) => {
+      const fireAt = startDelayMs + index * stepIntervalMs;
+      stepTimers.push(
+        window.setTimeout(() => {
+          setStampedCount(index + 1);
+          setThumpOptionId(item.optionId);
+          sound.voteStamp(item.optionVoteNumber);
+          const clearThump = window.setTimeout(() => {
+            setThumpOptionId((prev) => (prev === item.optionId ? null : prev));
+          }, 230);
+          stepTimers.push(clearThump);
+        }, fireAt),
+      );
+    });
+
+    const hoaxDelayMs =
+      stampQueue.length > 0
+        ? startDelayMs + (stampQueue.length - 1) * stepIntervalMs + 620
+        : 750;
 
     stepTimers.push(
       window.setTimeout(() => {
+        setStampedCount(stampQueue.length);
         setRevealStage(1);
         setShakeActive(true);
         sound.revealImpact(goodOutcome);
         if (goodOutcome) {
           setConfettiTrigger((n) => n + 1);
         }
-        window.setTimeout(() => setShakeActive(false), 320);
-      }, 1250),
+        const clearShake = window.setTimeout(() => setShakeActive(false), 320);
+        stepTimers.push(clearShake);
+      }, hoaxDelayMs),
     );
 
     return () => {
@@ -1087,7 +1113,11 @@ export function RoomClient({
           <div
             onClick={() => {
               if (revealStage === 0) {
-                setBarProgress(1);
+                const totalVotes = state.currentRound?.reveal?.breakdown.reduce(
+                  (sum, o) => sum + o.voters.length,
+                  0,
+                ) ?? 0;
+                setStampedCount(totalVotes);
                 setRevealStage(1);
               }
             }}
@@ -1151,80 +1181,93 @@ export function RoomClient({
               </div>
             )}
 
-            {/* Animated Vote Breakdown Bars */}
+            {/* Animated Vote Breakdown Bars & Sequential Stamped Player Names */}
             <div className="space-y-2.5">
-              {state.currentRound.reveal.breakdown.map((opt) => {
+              {(() => {
+                let offset = 0;
                 const maxVotes = Math.max(1, state.currentRound?.eligibleVoterCount ?? 1);
-                const fillPct = barProgress ? (opt.voteCount / maxVotes) * 100 : 0;
-                const showFakeHighlight = revealStage === 1 && opt.isFake;
+                return state.currentRound.reveal.breakdown.map((opt) => {
+                  const optionStart = offset;
+                  offset += opt.voters.length;
+                  const visibleVoters =
+                    revealStage === 1
+                      ? opt.voters
+                      : opt.voters.slice(0, Math.max(0, stampedCount - optionStart));
+                  const visibleVoteCount = visibleVoters.length;
+                  const fillPct = (visibleVoteCount / maxVotes) * 100;
+                  const showFakeHighlight = revealStage === 1 && opt.isFake;
+                  const isThumping = thumpOptionId === opt.optionId;
 
-                return (
-                  <div
-                    key={opt.optionId}
-                    className={`relative overflow-hidden rounded-2xl border p-3.5 transition-all duration-300 ${
-                      showFakeHighlight
-                        ? "border-[#E6B85C] bg-[#9E1B32]/85 shadow-xl ring-2 ring-[#E6B85C]/50"
-                        : "border-white/12 bg-[#133022]/90"
-                    }`}
-                  >
-                    {/* Animated Vote Bar Fill */}
+                  return (
                     <div
-                      className={`pointer-events-none absolute inset-y-0 left-0 transition-all duration-700 ease-out ${
-                        showFakeHighlight ? "bg-[#E6B85C]/25" : "bg-[#E6B85C]/12"
+                      key={opt.optionId}
+                      className={`relative overflow-hidden rounded-2xl border p-3.5 transition-all duration-300 ${
+                        showFakeHighlight
+                          ? "border-[#E6B85C] bg-[#9E1B32]/85 shadow-xl ring-2 ring-[#E6B85C]/50"
+                          : isThumping
+                            ? "animate-card-thump border-[#E6B85C]/65 bg-[#183D2B]/95 shadow-lg"
+                            : "border-white/12 bg-[#133022]/90"
                       }`}
-                      style={{ width: `${fillPct}%` }}
-                    />
+                    >
+                      {/* Animated Vote Bar Fill */}
+                      <div
+                        className={`pointer-events-none absolute inset-y-0 left-0 transition-all duration-300 ease-out ${
+                          showFakeHighlight ? "bg-[#E6B85C]/25" : "bg-[#E6B85C]/14"
+                        }`}
+                        style={{ width: `${fillPct}%` }}
+                      />
 
-                    <div className="relative flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-display text-base leading-snug font-bold text-[#FDF8F0]">
-                          {opt.title}
-                        </p>
-                        {revealStage === 1 && (
-                          <p className="mt-0.5 text-[11px] font-semibold">
-                            {opt.isFake ? (
-                              <span className="text-[#E6B85C]">
-                                Written by {state.currentRound?.authorName}
-                              </span>
-                            ) : (
-                              <span className="text-emerald-200/80">
-                                Real Hallmark Movie · {opt.year}
-                              </span>
-                            )}
+                      <div className="relative flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-display text-base leading-snug font-bold text-[#FDF8F0]">
+                            {opt.title}
                           </p>
-                        )}
+                          {revealStage === 1 && (
+                            <p className="mt-0.5 text-[11px] font-semibold">
+                              {opt.isFake ? (
+                                <span className="text-[#E6B85C]">
+                                  Written by {state.currentRound?.authorName}
+                                </span>
+                              ) : (
+                                <span className="text-emerald-200/80">
+                                  Real Hallmark Movie · {opt.year}
+                                </span>
+                              )}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {showFakeHighlight && (
+                            <span className="animate-stamp-slam rounded-lg border-2 border-[#E6B85C] bg-[#0D2218] px-2 py-0.5 font-mono text-xs font-black tracking-wider text-[#E6B85C]">
+                              HOAX!
+                            </span>
+                          )}
+                          <span className="rounded-full bg-[#0A1E15]/85 px-2.5 py-0.5 font-mono text-xs font-bold text-[#FDF8F0]">
+                            {visibleVoteCount} {visibleVoteCount === 1 ? "vote" : "votes"}
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {showFakeHighlight && (
-                          <span className="animate-stamp-slam rounded-lg border-2 border-[#E6B85C] bg-[#0D2218] px-2 py-0.5 font-mono text-xs font-black tracking-wider text-[#E6B85C]">
-                            HOAX!
-                          </span>
-                        )}
-                        <span className="rounded-full bg-[#0A1E15]/85 px-2.5 py-0.5 font-mono text-xs font-bold text-[#FDF8F0]">
-                          {opt.voteCount} {opt.voteCount === 1 ? "vote" : "votes"}
-                        </span>
-                      </div>
+                      {/* Sequentially Stamped Voter Name Badges */}
+                      {visibleVoters.length > 0 && (
+                        <div className="relative mt-2.5 flex flex-wrap gap-1.5">
+                          {visibleVoters.map((v) => (
+                            <span
+                              key={v.id}
+                              className="animate-vote-stamp inline-flex items-center gap-1.5 rounded-lg border border-[#E6B85C]/55 bg-[#0A1E15]/95 px-2.5 py-1 text-xs font-extrabold tracking-wide text-[#FDF8F0] shadow-md"
+                            >
+                              <AvatarBadge avatar={v.avatar} size="sm" className="h-4 w-4" />
+                              {v.name}
+                              {v.doubleDown && <Zap className="h-3 w-3 text-[#E6B85C]" />}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
-
-                    {/* Voter Chips */}
-                    {opt.voters.length > 0 && (
-                      <div className="relative mt-2 flex flex-wrap gap-1.5">
-                        {opt.voters.map((v) => (
-                          <span
-                            key={v.id}
-                            className="animate-spring-pop inline-flex items-center gap-1 rounded-full bg-[#0A1E15]/80 px-2 py-0.5 text-[11px] font-semibold text-[#FDF8F0]"
-                          >
-                            <AvatarBadge avatar={v.avatar} size="sm" className="h-4 w-4" />
-                            {v.name}
-                            {v.doubleDown && <Zap className="h-3 w-3 text-[#E6B85C]" />}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                });
+              })()}
             </div>
 
             {/* Score Deltas */}

@@ -82,6 +82,46 @@ export const sound = {
     const baseFreq = 440 * Math.pow(2, (stepIndex * 1.5) / 12);
     playTone(Math.min(1760, baseFreq), 90, "triangle", 0.075);
   },
+  voteStamp(votesOnSameOption: number) {
+    const level = Math.max(1, votesOnSameOption);
+    const intensity = Math.min(1, (level - 1) / 4);
+
+    if (!isSoundMuted()) {
+      const ctx = getAudioContext();
+      if (ctx) {
+        const now = ctx.currentTime;
+
+        // Percussive stamp thump whose punch grows with stacked votes on the same option
+        const thumpOsc = ctx.createOscillator();
+        const thumpGain = ctx.createGain();
+        thumpOsc.type = "sine";
+        thumpOsc.frequency.setValueAtTime(145 + (level - 1) * 16, now);
+        thumpOsc.frequency.exponentialRampToValueAtTime(56, now + 0.085);
+        thumpGain.gain.setValueAtTime(0.0001, now);
+        thumpGain.gain.exponentialRampToValueAtTime(0.065 + intensity * 0.105, now + 0.01);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1 + intensity * 0.04);
+        thumpOsc.connect(thumpGain);
+        thumpGain.connect(ctx.destination);
+        thumpOsc.start(now);
+        thumpOsc.stop(now + 0.16);
+      }
+
+      // Ascending pitch (+2 semitones per stacked vote) and louder, richer harmonics
+      const mainFreq = Math.min(1568, 349.23 * Math.pow(2, ((level - 1) * 2) / 12));
+      const mainGain = Math.min(0.16, 0.065 + (level - 1) * 0.024);
+      const mainDur = 95 + Math.min(90, (level - 1) * 20);
+      playTone(mainFreq, mainDur, level >= 3 ? "sawtooth" : "triangle", mainGain * (level >= 3 ? 0.72 : 1), 0);
+
+      if (level >= 2) {
+        playTone(mainFreq * 1.5, mainDur + 30, "triangle", Math.min(0.11, 0.04 + (level - 2) * 0.022), 18);
+      }
+      if (level >= 3) {
+        playTone(mainFreq * 2, mainDur + 50, "sine", Math.min(0.1, 0.045 + (level - 3) * 0.02), 32);
+      }
+    }
+
+    triggerHaptic(Math.min(40, 12 + (level - 1) * 7));
+  },
   revealImpact(isSuccess: boolean) {
     if (isSuccess) {
       playTone(523.25, 130, "triangle", 0.1, 0);
