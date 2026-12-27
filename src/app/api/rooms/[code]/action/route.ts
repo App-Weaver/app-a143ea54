@@ -6,6 +6,7 @@ import {
   getRoomState,
   removeBotFromRoom,
   startGame,
+  submitAuthorGuess,
   submitFakeTitle,
   submitVote,
   updateRoomSettings,
@@ -18,6 +19,7 @@ type ActionPayload =
   | { type: "start"; playerId: string }
   | { type: "submit_title"; playerId: string; title: string }
   | { type: "vote"; playerId: string; optionId: string; doubleDown?: boolean }
+  | { type: "guess_author"; playerId: string; guessedAuthorId: string | null }
   | { type: "advance"; playerId: string }
   | { type: "end_game"; playerId: string }
   | { type: "play_again"; playerId: string };
@@ -59,6 +61,13 @@ export async function POST(
           playerId: body.playerId,
           optionId: body.optionId,
           doubleDown: body.doubleDown,
+        });
+        break;
+      case "guess_author":
+        await submitAuthorGuess({
+          code,
+          playerId: body.playerId,
+          guessedAuthorId: body.guessedAuthorId ?? null,
         });
         break;
       case "advance":

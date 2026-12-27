@@ -1099,6 +1099,19 @@ export function RoomClient({
                   You can&apos;t vote on your own hoax. You earn <strong>+50 pts</strong> for every player who picks a real movie!
                 </p>
               </div>
+            ) : state.currentRound.myVoteOptionId && !state.currentRound.myAuthorGuessDone ? (
+              <div className="animate-spring-pop text-center">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#E6B85C]/20 px-3 py-0.5 text-[11px] font-extrabold tracking-wider text-[#FFD166] uppercase ring-1 ring-[#E6B85C]/45">
+                  <Sparkles className="h-3 w-3" />
+                  Bonus +{state.currentRound.authorBonusPoints} pts
+                </span>
+                <h1 className="font-display mt-1.5 text-3xl font-extrabold text-[#FDF8F0]">
+                  Who Wrote the <span className="text-[#E6B85C]">HOAX</span>?
+                </h1>
+                <p className="mt-1 text-xs text-[#FDF8F0]/75">
+                  Guess which player made up the fake title for +{state.currentRound.authorBonusPoints} bonus points!
+                </p>
+              </div>
             ) : (
               <div className="text-center">
                 <h1 className="font-display text-3xl font-extrabold text-[#FDF8F0]">
@@ -1111,90 +1124,181 @@ export function RoomClient({
             )}
           </div>
 
-          {/* 4 Title Options in Thumb Zone */}
+          {/* 4 Title Options OR Bonus Author Guess in Thumb Zone */}
           <div className="mt-4 space-y-2.5">
-            {/* Risk-reward Double Down toggle for eligible voters */}
             {!state.currentRound.isCurrentUserAuthor &&
-              !state.currentRound.myVoteOptionId &&
-              !state.me.doubleDownUsed && (
+            state.currentRound.myVoteOptionId &&
+            !state.currentRound.myAuthorGuessDone ? (
+              <div className="animate-spring-pop snowcap-card space-y-3 rounded-3xl border border-[#E6B85C]/45 bg-[#133022]/95 p-4 shadow-2xl">
+                {(() => {
+                  const pickedOpt = state.currentRound?.options.find(
+                    (o) => o.id === state.currentRound?.myVoteOptionId,
+                  );
+                  return pickedOpt ? (
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-400/35 bg-emerald-950/55 px-3 py-2 text-xs">
+                      <span className="truncate font-semibold text-emerald-100">
+                        <Check className="mr-1.5 inline h-3.5 w-3.5 text-emerald-300" />
+                        Vote locked: &ldquo;{pickedOpt.title}&rdquo;
+                      </span>
+                      {state.currentRound?.myDoubleDown && (
+                        <span className="shrink-0 rounded-full bg-[#E6B85C] px-2 py-0.5 text-[10px] font-extrabold text-[#0D2218]">
+                          2×
+                        </span>
+                      )}
+                    </div>
+                  ) : null;
+                })()}
+
+                <div className="grid grid-cols-2 gap-2">
+                  {state.players
+                    .filter((p) => p.id !== state.me?.id)
+                    .map((candidate) => (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => {
+                          sound.lockIn();
+                          void sendAction({
+                            type: "guess_author",
+                            guessedAuthorId: candidate.id,
+                          });
+                        }}
+                        className="btn-tactile flex min-h-[58px] items-center gap-2.5 rounded-2xl border border-white/15 bg-[#0A1E15]/90 px-3 py-2.5 text-left transition hover:border-[#E6B85C] hover:bg-[#19402D] disabled:opacity-50"
+                      >
+                        <AvatarBadge avatar={candidate.avatar} size="sm" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-[#FDF8F0]">
+                            {candidate.name}
+                          </p>
+                          <p className="text-[10px] font-semibold text-[#E6B85C]/80">
+                            {candidate.isBot ? "Holiday Bot" : "Player"}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                </div>
+
                 <button
                   type="button"
+                  disabled={actionBusy}
                   onClick={() => {
-                    setDoubleDownArmed((v) => !v);
                     sound.tap();
-                  }}
-                  className={`btn-tactile flex h-11 w-full items-center justify-between rounded-2xl border px-3.5 text-xs font-bold transition ${
-                    doubleDownArmed
-                      ? "border-[#E6B85C] bg-[#E6B85C]/20 text-[#E6B85C] shadow-md"
-                      : "border-white/15 bg-[#0A1E15]/80 text-[#FDF8F0]/75 hover:border-white/30"
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Zap className={`h-4 w-4 ${doubleDownArmed ? "fill-current text-[#E6B85C]" : ""}`} />
-                    Double Down (1× per game): +200 if right · -50 if fooled
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] uppercase ${
-                      doubleDownArmed ? "bg-[#E6B85C] text-[#0D2218]" : "bg-white/10 text-white/60"
-                    }`}
-                  >
-                    {doubleDownArmed ? "ARMED 2×" : "OFF"}
-                  </span>
-                </button>
-              )}
-
-            {state.currentRound.options.map((opt, idx) => {
-              const isSelected = state.currentRound?.myVoteOptionId === opt.id;
-              const isAuthorsOwn =
-                state.currentRound?.isCurrentUserAuthor &&
-                state.mySubmittedTitle?.toLowerCase() === opt.title.toLowerCase();
-              const disabled =
-                actionBusy ||
-                state.currentRound?.isCurrentUserAuthor ||
-                Boolean(state.currentRound?.myVoteOptionId);
-
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    sound.lockIn();
                     void sendAction({
-                      type: "vote",
-                      optionId: opt.id,
-                      doubleDown: doubleDownArmed,
+                      type: "guess_author",
+                      guessedAuthorId: null,
                     });
                   }}
-                  className={`btn-tactile flex min-h-[62px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${
-                    isSelected
-                      ? "border-[#E6B85C] bg-[#9E1B32] text-[#FDF8F0] shadow-lg ring-2 ring-[#E6B85C]/40"
-                      : isAuthorsOwn
-                        ? "border-[#E6B85C]/60 bg-[#1B4633]/85 text-[#FDF8F0]"
-                        : "border-white/15 bg-[#133022]/95 text-[#FDF8F0] hover:border-[#E6B85C]/55 hover:bg-[#19402D]"
-                  } ${disabled && !isSelected && !isAuthorsOwn ? "opacity-75" : ""}`}
+                  className="btn-tactile flex h-11 w-full items-center justify-center rounded-2xl border border-white/15 bg-white/5 text-xs font-bold text-[#FDF8F0]/75 hover:bg-white/10 disabled:opacity-50"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0A1E15]/80 font-mono text-xs font-bold text-[#E6B85C]">
-                      {String.fromCharCode(65 + idx)}
-                    </span>
-                    <span className="font-display text-lg leading-snug font-bold">
-                      {opt.title}
-                    </span>
-                  </div>
-                  {isSelected && (
-                    <span className="shrink-0 rounded-full bg-[#E6B85C] px-2.5 py-1 text-[11px] font-extrabold text-[#0D2218]">
-                      {state.currentRound?.myDoubleDown ? "2× PICK" : "PICKED"}
-                    </span>
-                  )}
-                  {isAuthorsOwn && (
-                    <span className="shrink-0 rounded-full bg-[#E6B85C]/20 px-2.5 py-1 text-[11px] font-bold text-[#E6B85C]">
-                      YOUR HOAX
-                    </span>
-                  )}
+                  Skip Bonus Guess →
                 </button>
-              );
-            })}
+              </div>
+            ) : (
+              <>
+                {/* Risk-reward Double Down toggle for eligible voters */}
+                {!state.currentRound.isCurrentUserAuthor &&
+                  !state.currentRound.myVoteOptionId &&
+                  !state.me.doubleDownUsed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDoubleDownArmed((v) => !v);
+                        sound.tap();
+                      }}
+                      className={`btn-tactile flex h-11 w-full items-center justify-between rounded-2xl border px-3.5 text-xs font-bold transition ${
+                        doubleDownArmed
+                          ? "border-[#E6B85C] bg-[#E6B85C]/20 text-[#E6B85C] shadow-md"
+                          : "border-white/15 bg-[#0A1E15]/80 text-[#FDF8F0]/75 hover:border-white/30"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Zap className={`h-4 w-4 ${doubleDownArmed ? "fill-current text-[#E6B85C]" : ""}`} />
+                        Double Down (1× per game): +200 if right · -50 if fooled
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] uppercase ${
+                          doubleDownArmed ? "bg-[#E6B85C] text-[#0D2218]" : "bg-white/10 text-white/60"
+                        }`}
+                      >
+                        {doubleDownArmed ? "ARMED 2×" : "OFF"}
+                      </span>
+                    </button>
+                  )}
+
+                {state.currentRound.options.map((opt, idx) => {
+                  const isSelected = state.currentRound?.myVoteOptionId === opt.id;
+                  const isAuthorsOwn =
+                    state.currentRound?.isCurrentUserAuthor &&
+                    state.mySubmittedTitle?.toLowerCase() === opt.title.toLowerCase();
+                  const disabled =
+                    actionBusy ||
+                    state.currentRound?.isCurrentUserAuthor ||
+                    Boolean(state.currentRound?.myVoteOptionId);
+
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        sound.lockIn();
+                        void sendAction({
+                          type: "vote",
+                          optionId: opt.id,
+                          doubleDown: doubleDownArmed,
+                        });
+                      }}
+                      className={`btn-tactile flex min-h-[62px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${
+                        isSelected
+                          ? "border-[#E6B85C] bg-[#9E1B32] text-[#FDF8F0] shadow-lg ring-2 ring-[#E6B85C]/40"
+                          : isAuthorsOwn
+                            ? "border-[#E6B85C]/60 bg-[#1B4633]/85 text-[#FDF8F0]"
+                            : "border-white/15 bg-[#133022]/95 text-[#FDF8F0] hover:border-[#E6B85C]/55 hover:bg-[#19402D]"
+                      } ${disabled && !isSelected && !isAuthorsOwn ? "opacity-75" : ""}`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0A1E15]/80 font-mono text-xs font-bold text-[#E6B85C]">
+                          {String.fromCharCode(65 + idx)}
+                        </span>
+                        <span className="font-display text-lg leading-snug font-bold">
+                          {opt.title}
+                        </span>
+                      </div>
+                      {isSelected && (
+                        <span className="shrink-0 rounded-full bg-[#E6B85C] px-2.5 py-1 text-[11px] font-extrabold text-[#0D2218]">
+                          {state.currentRound?.myDoubleDown ? "2× PICK" : "PICKED"}
+                        </span>
+                      )}
+                      {isAuthorsOwn && (
+                        <span className="shrink-0 rounded-full bg-[#E6B85C]/20 px-2.5 py-1 text-[11px] font-bold text-[#E6B85C]">
+                          YOUR HOAX
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                {!state.currentRound.isCurrentUserAuthor &&
+                  state.currentRound.myVoteOptionId &&
+                  state.currentRound.myAuthorGuessDone && (
+                    <div className="rounded-2xl border border-[#E6B85C]/30 bg-[#0A1E15]/80 px-3.5 py-2.5 text-center text-xs text-[#FDF8F0]/80">
+                      {(() => {
+                        const guessedPlayer = state.players.find(
+                          (p) => p.id === state.currentRound?.myGuessedAuthorId,
+                        );
+                        return guessedPlayer ? (
+                          <span>
+                            Author guess locked: <strong className="text-[#FFD166]">{guessedPlayer.name}</strong> · Waiting for everyone else…
+                          </span>
+                        ) : (
+                          <span>Vote locked! Waiting for everyone else…</span>
+                        );
+                      })()}
+                    </div>
+                  )}
+              </>
+            )}
           </div>
         </>
       )}
@@ -1261,6 +1365,12 @@ export function RoomClient({
                     <p className="mt-1 text-xs text-[#FDF8F0]/80">
                       {state.currentRound.authorName} wrote &ldquo;{reveal.fakeTitle}&rdquo;
                     </p>
+                    {reveal.myAuthorGuessCorrect && (
+                      <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#E6B85C] px-3 py-0.5 text-[11px] font-extrabold text-[#0D2218] shadow">
+                        <Sparkles className="h-3 w-3" />
+                        Nailed the Author! +{state.currentRound.authorBonusPoints} Bonus pts
+                      </span>
+                    )}
                   </div>
                 );
               })()
@@ -1361,6 +1471,27 @@ export function RoomClient({
                 });
               })()}
             </div>
+
+            {/* Author Sleuths Bonus Callout */}
+            {revealStage === 1 && state.currentRound.reveal.correctAuthorGuessers.length > 0 && (
+              <div className="rounded-2xl border border-[#E6B85C]/35 bg-[#173A29]/85 p-3">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#FFD166] uppercase">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Guessed the Author (+{state.currentRound.authorBonusPoints} pts)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {state.currentRound.reveal.correctAuthorGuessers.map((g) => (
+                    <span
+                      key={g.id}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6B85C]/40 bg-[#0A1E15]/85 px-2.5 py-1 text-xs font-bold text-[#FDF8F0]"
+                    >
+                      <AvatarBadge avatar={g.avatar} size="sm" className="h-4 w-4" />
+                      {g.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Score Deltas */}
             {revealStage === 1 && state.currentRound.reveal.deltas.length > 0 && (

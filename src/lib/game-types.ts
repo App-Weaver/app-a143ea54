@@ -54,12 +54,17 @@ export type CurrentRoundView = {
   votesCastCount: number;
   myVoteOptionId: string | null;
   myDoubleDown: boolean;
+  myGuessedAuthorId: string | null;
+  myAuthorGuessDone: boolean;
+  authorBonusPoints: number;
   reveal?: {
     fakeOptionId: string;
     fakeTitle: string;
     breakdown: OptionVoteBreakdown[];
     deltas: RoundScoreDelta[];
     fooledCount: number;
+    correctAuthorGuessers: { id: string; name: string; avatar: AvatarId }[];
+    myAuthorGuessCorrect: boolean;
   };
 };
 

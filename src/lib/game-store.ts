@@ -28,6 +28,7 @@ const DOUBLE_DOWN_WIN_POINTS = 200;
 const DOUBLE_DOWN_LOSS_PENALTY = -50;
 const STREAK_BONUS_POINTS = 25;
 const FOOLED_PLAYER_POINTS = 50;
+const AUTHOR_GUESS_BONUS_POINTS = 50;
 
 type RoomRow = {
   code: string;
@@ -73,6 +74,8 @@ type VoteRow = {
   voter_player_id: string;
   option_id: string;
   double_down: boolean;
+  guessed_author_id: string | null;
+  author_guess_done: boolean;
 };
 
 type MemoryStore = {
@@ -165,9 +168,21 @@ async function ensureSchema() {
       voter_player_id TEXT NOT NULL,
       option_id TEXT NOT NULL,
       double_down BOOLEAN NOT NULL DEFAULT FALSE,
+      guessed_author_id TEXT,
+      author_guess_done BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(round_id, voter_player_id)
     )
+  `;
+
+  await sql`
+    ALTER TABLE game_votes
+    ADD COLUMN IF NOT EXISTS guessed_author_id TEXT
+  `;
+
+  await sql`
+    ALTER TABLE game_votes
+    ADD COLUMN IF NOT EXISTS author_guess_done BOOLEAN NOT NULL DEFAULT FALSE
   `;
 
   await sql`
@@ -332,7 +347,8 @@ async function dbGetVotesForRound(roundId: string): Promise<VoteRow[]> {
   }
   await ensureSchema();
   return (await sql`
-    SELECT id, round_id, room_code, voter_player_id, option_id, double_down
+    SELECT id, round_id, room_code, voter_player_id, option_id, double_down,
+           guessed_author_id, author_guess_done
     FROM game_votes
     WHERE round_id = ${roundId}
     ORDER BY created_at ASC
@@ -351,7 +367,8 @@ async function dbGetVotesForMatch(code: string, roundIds: string[]): Promise<Vot
   }
   await ensureSchema();
   return (await sql`
-    SELECT id, round_id, room_code, voter_player_id, option_id, double_down
+    SELECT id, round_id, room_code, voter_player_id, option_id, double_down,
+           guessed_author_id, author_guess_done
     FROM game_votes
     WHERE room_code = ${code} AND round_id = ANY(${roundIds})
   `) as VoteRow[];
@@ -642,6 +659,12 @@ async function castBotVotesForRound(code: string, round: RoundRow, players: Play
       ? fakeOption
       : realOptions[Math.floor(Math.random() * realOptions.length)] ?? options[0];
 
+    const otherPlayers = players.filter((p) => p.id !== bot.id);
+    const botAuthorGuess =
+      otherPlayers.length > 0
+        ? otherPlayers[Math.floor(Math.random() * otherPlayers.length)].id
+        : null;
+
     const voteId = randomUUID();
     if (!sql) {
       const store = getMemoryStore();
@@ -653,12 +676,14 @@ async function castBotVotesForRound(code: string, round: RoundRow, players: Play
         voter_player_id: bot.id,
         option_id: chosen.id,
         double_down: false,
+        guessed_author_id: botAuthorGuess,
+        author_guess_done: true,
       });
       store.votes.set(round.id, list);
     } else {
       await sql`
-        INSERT INTO game_votes (id, round_id, room_code, voter_player_id, option_id, double_down)
-        VALUES (${voteId}, ${round.id}, ${code}, ${bot.id}, ${chosen.id}, FALSE)
+        INSERT INTO game_votes (id, round_id, room_code, voter_player_id, option_id, double_down, guessed_author_id, author_guess_done)
+        VALUES (${voteId}, ${round.id}, ${code}, ${bot.id}, ${chosen.id}, FALSE, ${botAuthorGuess}, TRUE)
         ON CONFLICT (round_id, voter_player_id) DO NOTHING
       `;
     }
@@ -814,8 +839,10 @@ async function maybeRevealIfAllVoted(
 ): Promise<boolean> {
   const votes = await dbGetVotesForRound(round.id);
   const eligibleCount = players.filter((p) => p.id !== round.author_player_id).length;
-  const eligibleVotesCast = votes.filter((v) => v.voter_player_id !== round.author_player_id).length;
-  if (eligibleCount === 0 || eligibleVotesCast >= eligibleCount) {
+  const completedVotes = votes.filter(
+    (v) => v.voter_player_id !== round.author_player_id && v.author_guess_done,
+  ).length;
+  if (eligibleCount === 0 || completedVotes >= eligibleCount) {
     await scoreAndRevealRound(room, round);
     return true;
   }
@@ -931,6 +958,10 @@ async function scoreAndRevealRound(room: RoomRow, round: RoundRow): Promise<void
         delta = vote.double_down ? DOUBLE_DOWN_LOSS_PENALTY : 0;
       }
 
+      if (vote.guessed_author_id && vote.guessed_author_id === round.author_player_id) {
+        delta += AUTHOR_GUESS_BONUS_POINTS;
+      }
+
       const nextScore = Math.max(0, voter.score + delta);
       if (!sql) {
         voter.score = nextScore;
@@ -1021,6 +1052,8 @@ export async function submitVote(params: {
         voter_player_id: voter.id,
         option_id: params.optionId,
         double_down: useDoubleDown,
+        guessed_author_id: null,
+        author_guess_done: false,
       });
       store.votes.set(currentRound.id, list);
     }
@@ -1028,9 +1061,64 @@ export async function submitVote(params: {
     await ensureSchema();
     const voteId = randomUUID();
     await sql`
-      INSERT INTO game_votes (id, round_id, room_code, voter_player_id, option_id, double_down)
-      VALUES (${voteId}, ${currentRound.id}, ${normalized}, ${voter.id}, ${params.optionId}, ${useDoubleDown})
+      INSERT INTO game_votes (id, round_id, room_code, voter_player_id, option_id, double_down, guessed_author_id, author_guess_done)
+      VALUES (${voteId}, ${currentRound.id}, ${normalized}, ${voter.id}, ${params.optionId}, ${useDoubleDown}, NULL, FALSE)
       ON CONFLICT (round_id, voter_player_id) DO NOTHING
+    `;
+  }
+
+  await maybeRevealIfAllVoted(room, currentRound, players);
+}
+
+export async function submitAuthorGuess(params: {
+  code: string;
+  playerId: string;
+  guessedAuthorId: string | null;
+}): Promise<void> {
+  const normalized = params.code.trim().toUpperCase();
+  const room = await dbGetRoom(normalized);
+  if (!room) throw new Error("Room not found.");
+  if (room.phase !== "voting") throw new Error("Voting is not open right now.");
+
+  const players = await dbGetPlayers(normalized);
+  const voter = players.find((p) => p.id === params.playerId);
+  if (!voter) throw new Error("You are not in this room.");
+
+  const rounds = await dbGetRounds(normalized, room.match_number);
+  const currentRound = rounds[room.current_turn_index];
+  if (!currentRound) throw new Error("No active title to vote on.");
+
+  if (currentRound.author_player_id === voter.id) {
+    throw new Error("You wrote this fake title — you can't guess the author!");
+  }
+
+  const votes = await dbGetVotesForRound(currentRound.id);
+  const existingVote = votes.find((v) => v.voter_player_id === voter.id);
+  if (!existingVote) {
+    throw new Error("Vote on which title is fake first.");
+  }
+
+  const guessedId = params.guessedAuthorId ? params.guessedAuthorId.trim() : null;
+  if (guessedId !== null) {
+    if (guessedId === voter.id) {
+      throw new Error("You can't pick yourself as the author.");
+    }
+    if (!players.some((p) => p.id === guessedId)) {
+      throw new Error("Invalid player selection.");
+    }
+  }
+
+  const sql = getSql();
+  if (!sql) {
+    existingVote.guessed_author_id = guessedId;
+    existingVote.author_guess_done = true;
+  } else {
+    await ensureSchema();
+    await sql`
+      UPDATE game_votes
+      SET guessed_author_id = ${guessedId},
+          author_guess_done = TRUE
+      WHERE round_id = ${currentRound.id} AND voter_player_id = ${voter.id}
     `;
   }
 
@@ -1367,6 +1455,7 @@ export async function getRoomState(code: string, playerId?: string | null): Prom
       });
 
       const deltas: RoundScoreDelta[] = [];
+      const correctAuthorGuessers: { id: string; name: string; avatar: AvatarId }[] = [];
       let fooledCount = 0;
 
       for (const vote of currentVotes) {
@@ -1374,31 +1463,56 @@ export async function getRoomState(code: string, playerId?: string | null): Prom
         const vp = playerViews.find((p) => p.id === vote.voter_player_id);
         if (!vp || !fakeOption) continue;
 
+        const guessedAuthorRight =
+          Boolean(vote.guessed_author_id) &&
+          vote.guessed_author_id === currentRoundRow.author_player_id;
+        const authorBonus = guessedAuthorRight ? AUTHOR_GUESS_BONUS_POINTS : 0;
+        if (guessedAuthorRight) {
+          correctAuthorGuessers.push({ id: vp.id, name: vp.name, avatar: vp.avatar });
+        }
+
         if (vote.option_id === fakeOption.id) {
           const base = vote.double_down ? DOUBLE_DOWN_WIN_POINTS : CORRECT_VOTE_POINTS;
           const streakBonus = vp.streak >= 2 ? STREAK_BONUS_POINTS : 0;
+          const parts: string[] = [
+            vote.double_down ? "Double Down hit" : "Spotted fake",
+          ];
+          if (streakBonus > 0) parts.push("Streak");
+          if (guessedAuthorRight) parts.push("Guessed author");
+
           deltas.push({
             playerId: vp.id,
             name: vp.name,
             avatar: vp.avatar,
-            delta: base + streakBonus,
-            reason: vote.double_down
-              ? streakBonus > 0
-                ? "Double Down + Streak!"
-                : "Double Down hit!"
-              : streakBonus > 0
-                ? "Spotted fake + Streak!"
-                : "Spotted the fake!",
+            delta: base + streakBonus + authorBonus,
+            reason: `${parts.join(" + ")}!`,
           });
         } else {
           fooledCount += 1;
-          if (vote.double_down) {
+          const totalDelta = (vote.double_down ? DOUBLE_DOWN_LOSS_PENALTY : 0) + authorBonus;
+          if (vote.double_down && guessedAuthorRight) {
+            deltas.push({
+              playerId: vp.id,
+              name: vp.name,
+              avatar: vp.avatar,
+              delta: totalDelta,
+              reason: "Double Down backfired · Guessed author (+50)",
+            });
+          } else if (vote.double_down) {
             deltas.push({
               playerId: vp.id,
               name: vp.name,
               avatar: vp.avatar,
               delta: DOUBLE_DOWN_LOSS_PENALTY,
               reason: "Double Down backfired",
+            });
+          } else if (guessedAuthorRight) {
+            deltas.push({
+              playerId: vp.id,
+              name: vp.name,
+              avatar: vp.avatar,
+              delta: AUTHOR_GUESS_BONUS_POINTS,
+              reason: "Guessed the author!",
             });
           }
         }
@@ -1420,6 +1534,11 @@ export async function getRoomState(code: string, playerId?: string | null): Prom
         breakdown,
         deltas,
         fooledCount,
+        correctAuthorGuessers,
+        myAuthorGuessCorrect: Boolean(
+          myVote?.guessed_author_id &&
+            myVote.guessed_author_id === currentRoundRow.author_player_id,
+        ),
       };
     }
 
@@ -1427,15 +1546,18 @@ export async function getRoomState(code: string, playerId?: string | null): Prom
       roundId: currentRoundRow.id,
       turnIndex: room.current_turn_index,
       totalTurns: rounds.length,
-      authorId: currentRoundRow.author_player_id,
-      authorName: author?.name ?? "Mystery Writer",
-      authorAvatar: author?.avatar ?? "star",
+      authorId: room.phase === "reveal" ? currentRoundRow.author_player_id : "",
+      authorName: room.phase === "reveal" ? (author?.name ?? "Mystery Writer") : "",
+      authorAvatar: room.phase === "reveal" ? (author?.avatar ?? "star") : "star",
       isCurrentUserAuthor: Boolean(playerId && currentRoundRow.author_player_id === playerId),
       options: options.map((o) => ({ id: o.id, title: o.title })),
       eligibleVoterCount,
-      votesCastCount: currentVotes.length,
+      votesCastCount: currentVotes.filter((v) => v.author_guess_done).length,
       myVoteOptionId: myVote?.option_id ?? null,
       myDoubleDown: myVote?.double_down ?? false,
+      myGuessedAuthorId: myVote?.guessed_author_id ?? null,
+      myAuthorGuessDone: myVote?.author_guess_done ?? false,
+      authorBonusPoints: AUTHOR_GUESS_BONUS_POINTS,
       reveal,
     };
   }
